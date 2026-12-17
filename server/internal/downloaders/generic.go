@@ -256,9 +256,29 @@ func (g *GenericDownloader) RestoreFromSnapshot(snap *internal.ProcessSnapshot) 
 	g.Metadata = s.Info
 	g.progress = s.Progress
 	g.output = s.Output
-	g.Params = s.Params
+	g.Params = stripOutputParam(s.Params)
+
+	// A finished download must not be queued again on restart. Completed was
+	// never restored, so every finished download was re-published at startup.
+	g.Completed = s.Progress.Status == internal.StatusCompleted ||
+		s.Progress.Status == internal.StatusErrored
 
 	return nil
+}
+
+// stripOutputParam removes the "-o <path>" pair that Start appends to Params.
+// It is saved with the snapshot, and on restore the params allow-list would
+// reject it ("param -o not allowed"); Start adds it again anyway.
+func stripOutputParam(params []string) []string {
+	out := make([]string, 0, len(params))
+	for i := 0; i < len(params); i++ {
+		if params[i] == "-o" && i+1 < len(params) {
+			i++
+			continue
+		}
+		out = append(out, params[i])
+	}
+	return out
 }
 
 func (g *GenericDownloader) IsCompleted() bool { return g.Completed }
