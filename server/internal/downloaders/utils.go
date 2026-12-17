@@ -33,6 +33,8 @@ var allowedFlags = map[string]bool{
 	"-F":                               true,
 	"--list-formats":                   true,
 	"--merge-output-format":            true,
+	"--no-mtime":                       true, // sent by the web UI by default
+	"--mtime":                          true,
 	"-I":                               true, // video / playlist selection
 	"--playlist-items":                 true,
 	"--min-filesize":                   true,

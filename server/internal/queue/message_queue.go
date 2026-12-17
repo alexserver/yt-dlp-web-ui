@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/marcopiovanello/yt-dlp-web-ui/v4/server/config"
+	"github.com/marcopiovanello/yt-dlp-web-ui/v4/server/internal"
 	"github.com/marcopiovanello/yt-dlp-web-ui/v4/server/internal/downloaders"
 	"github.com/marcopiovanello/yt-dlp-web-ui/v4/server/internal/metadata"
 )
@@ -82,7 +83,20 @@ func (m *MessageQueue) downloadWorker(workerId int) {
 			m.metadataQueue <- p
 			slog.Info("queued for metadata", slog.String("id", p.GetId()))
 
-			p.Start()
+			if err := p.Start(); err != nil && !p.IsCompleted() {
+				// Start failed before yt-dlp ran (e.g. a param that is not
+				// allowed). Without this the download stayed "Pending" forever.
+				slog.Error("download failed to start",
+					slog.String("id", p.GetId()),
+					slog.String("url", p.GetUrl()),
+					slog.String("err", err.Error()),
+				)
+				p.SetPending(false)
+				p.SetProgress(internal.DownloadProgress{Status: internal.StatusErrored})
+				if c, ok := p.(interface{ Complete() }); ok {
+					c.Complete()
+				}
+			}
 		}
 	}
 }
