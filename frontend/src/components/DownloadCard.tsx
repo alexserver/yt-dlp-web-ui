@@ -16,7 +16,7 @@ import {
 import { useAtomValue } from 'jotai'
 import { useCallback } from 'react'
 import { serverURL } from '../atoms/settings'
-import { RPCResult } from '../types'
+import { ProcessStatus, RPCResult } from '../types'
 import { base64URLEncode, ellipsis, formatSize, formatSpeedMiB, mapProcessStatus } from '../utils'
 import ResolutionBadge from './ResolutionBadge'
 import ClearIcon from '@mui/icons-material/Clear'
@@ -33,16 +33,29 @@ type Props = {
 const DownloadCard: React.FC<Props> = ({ download, onStop, onCopy }) => {
   const serverAddr = useAtomValue(serverURL)
 
+  // The v4 server reports the outcome in process_status; older servers
+  // used percentage === '-1' for a finished download.
   const isCompleted = useCallback(
-    () => download.progress.percentage === '-1',
-    [download.progress.percentage]
+    () => download.progress.process_status === ProcessStatus.COMPLETED
+      || download.progress.percentage === '-1',
+    [download.progress.process_status, download.progress.percentage]
+  )
+
+  const isErrored = useCallback(
+    () => download.progress.process_status === ProcessStatus.ERRORED,
+    [download.progress.process_status]
+  )
+
+  const isFinished = useCallback(
+    () => isCompleted() || isErrored(),
+    [isCompleted, isErrored]
   )
 
   const percentageToNumber = useCallback(
-    () => isCompleted()
+    () => isFinished()
       ? 100
       : Number(download.progress.percentage.replace('%', '')),
-    [download.progress.percentage, isCompleted]
+    [download.progress.percentage, isFinished]
   )
 
   const viewFile = (path: string) => {
@@ -73,7 +86,7 @@ const DownloadCard: React.FC<Props> = ({ download, onStop, onCopy }) => {
           <LinearProgress
             variant="determinate"
             value={percentageToNumber()}
-            color={isCompleted() ? "success" : "primary"}
+            color={isCompleted() ? "success" : isErrored() ? "error" : "primary"}
           /> :
           null
         }
@@ -91,15 +104,15 @@ const DownloadCard: React.FC<Props> = ({ download, onStop, onCopy }) => {
                   ? 'Completed'
                   : mapProcessStatus(download.progress.process_status)
               }
-              color="primary"
+              color={isErrored() ? "error" : "primary"}
               size="small"
             />
             <Typography>
-              {!isCompleted() ? download.progress.percentage : ''}
+              {!isFinished() ? download.progress.percentage : ''}
             </Typography>
             <Typography>
               &nbsp;
-              {!isCompleted() ? formatSpeedMiB(download.progress.speed) : ''}
+              {!isFinished() ? formatSpeedMiB(download.progress.speed) : ''}
             </Typography>
             <Typography>
               {formatSize(download.info.filesize_approx ?? 0)}
@@ -109,7 +122,7 @@ const DownloadCard: React.FC<Props> = ({ download, onStop, onCopy }) => {
         </CardContent>
       </CardActionArea>
       <CardActions>
-        {isCompleted() ?
+        {isFinished() ?
           <Tooltip title="Clear from the view">
             <IconButton
               onClick={onStop}

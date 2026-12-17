@@ -1,7 +1,7 @@
 import { blue, red } from '@mui/material/colors'
 import { pipe } from 'fp-ts/lib/function'
 import { Accent, ThemeNarrowed } from './atoms/settings'
-import type { RPCResponse } from "./types"
+import type { RPCResponse, RPCResult } from "./types"
 import { ProcessStatus } from './types'
 
 export function validateIP(ipAddr: string): boolean {
@@ -54,6 +54,14 @@ export const datetimeCompareFunc = (a: string, b: string) =>
 
 export function isRPCResponse(object: any): object is RPCResponse<any> {
   return 'result' in object && 'id' in object
+}
+
+// A download is over when it completed or failed. The v4 server reports this
+// in process_status; older servers used percentage === '-1'.
+export function isFinished(r: RPCResult) {
+  return r.progress.process_status === ProcessStatus.COMPLETED
+    || r.progress.process_status === ProcessStatus.ERRORED
+    || r.progress.percentage === '-1'
 }
 
 export function mapProcessStatus(status: ProcessStatus) {

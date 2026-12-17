@@ -5,7 +5,8 @@ import { activeDownloadsState } from '../atoms/downloads'
 import { useToast } from '../hooks/toast'
 import { useI18n } from '../hooks/useI18n'
 import { useRPC } from '../hooks/useRPC'
-import { ProcessStatus, RPCResult } from '../types'
+import { RPCResult } from '../types'
+import { isFinished } from '../utils'
 import DownloadCard from './DownloadCard'
 import LoadingBackdrop from './LoadingBackdrop'
 
@@ -18,7 +19,7 @@ const DownloadsGridView: React.FC = () => {
 
   const [isPending, startTransition] = useTransition()
 
-  const stop = async (r: RPCResult) => r.progress.process_status === ProcessStatus.COMPLETED
+  const stop = async (r: RPCResult) => isFinished(r)
     ? await client.clear(r.id)
     : await client.kill(r.id)
 

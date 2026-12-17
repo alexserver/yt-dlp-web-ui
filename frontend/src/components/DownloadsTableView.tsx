@@ -24,7 +24,7 @@ import { activeDownloadsState } from '../atoms/downloads'
 import { serverURL } from '../atoms/settings'
 import { useRPC } from '../hooks/useRPC'
 import { ProcessStatus, RPCResult } from '../types'
-import { base64URLEncode, formatSize, formatSpeedMiB } from "../utils"
+import { base64URLEncode, formatSize, formatSpeedMiB, isFinished } from "../utils"
 import { useAtomValue } from 'jotai'
 
 const columns = [
@@ -133,7 +133,7 @@ const DownloadsTableView: React.FC = () => {
     window.open(`${serverAddr}/filebrowser/d/${encoded}?token=${localStorage.getItem('token')}`)
   }
 
-  const stop = (r: RPCResult) => r.progress.process_status === ProcessStatus.COMPLETED
+  const stop = (r: RPCResult) => isFinished(r)
     ? client.clear(r.id)
     : client.kill(r.id)
 
@@ -142,8 +142,8 @@ const DownloadsTableView: React.FC = () => {
     return (
       <>
         <TableCell>
-          {download.progress.percentage === '-1'
-            ? <DownloadDoneIcon color="primary" />
+          {isFinished(download)
+            ? <DownloadDoneIcon color={download.progress.process_status === ProcessStatus.ERRORED ? 'error' : 'primary'} />
             : <DownloadIcon color="primary" />
           }
         </TableCell>
@@ -153,7 +153,7 @@ const DownloadsTableView: React.FC = () => {
           <LinearProgressWithLabel
             sx={{ height: '16px' }}
             value={
-              download.progress.percentage === '-1'
+              isFinished(download)
                 ? 100
                 : Number(download.progress.percentage.replace('%', ''))
             }

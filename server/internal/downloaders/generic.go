@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/google/uuid"
@@ -40,6 +41,9 @@ type GenericDownloader struct {
 	output   internal.DownloadOutput
 
 	proc *os.Process
+
+	// set by Stop, so a user-stopped download is not reported as errored
+	stoppedByUser atomic.Bool
 
 	logConsumer LogConsumer
 
@@ -147,10 +151,18 @@ func (g *GenericDownloader) Start() error {
 
 	g.proc = cmd.Process
 
+	// yt-dlp exiting with a non-zero code (e.g. HTTP 403 on one of the
+	// formats) must not be reported as a completed download.
+	var failed atomic.Bool
+
 	stop := func() {
 		stdout.Close()
 		g.Complete()
-		g.progress.Status = internal.StatusCompleted
+		if failed.Load() {
+			g.progress.Status = internal.StatusErrored
+		} else {
+			g.progress.Status = internal.StatusCompleted
+		}
 		cancel()
 	}
 	defer stop()
@@ -167,10 +179,21 @@ func (g *GenericDownloader) Start() error {
 	}()
 
 	g.SetPending(false)
-	return cmd.Wait()
+
+	waitErr := cmd.Wait()
+	if waitErr != nil && !g.stoppedByUser.Load() {
+		failed.Store(true)
+		slog.Error("yt-dlp exited with an error",
+			slog.String("id", g.Id),
+			slog.String("url", g.URL),
+			slog.String("err", waitErr.Error()),
+		)
+	}
+	return waitErr
 }
 
 func (g *GenericDownloader) Stop() error {
+	g.stoppedByUser.Store(true)
 	defer func() {
 		g.progress.Status = internal.StatusCompleted
 		g.Complete()
